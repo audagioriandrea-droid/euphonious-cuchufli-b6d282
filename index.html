@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Admin — Gestione Tarature</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<style>
+  :root {
+    --ok: #3B6D11; --ok-bg: #EAF3DE;
+    --warn: #854F0B; --warn-bg: #FAEEDA;
+    --exp: #A32D2D; --exp-bg: #FCEBEB;
+    --border: #e0ddd6; --text: #1a1a18; --sub: #6b6966;
+    --bg: #f5f3ee; --white: #fff;
+    --radius: 10px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, 'Helvetica Neue', Arial, sans-serif; background: var(--bg); color: var(--text); }
+
+  .topbar { background: var(--white); border-bottom: 1px solid var(--border); padding: 14px 24px; display: flex; align-items: center; justify-content: space-between; }
+  .topbar-logo { font-size: 15px; font-weight: 600; }
+  .topbar-logo span { color: var(--sub); font-weight: 400; }
+  .topbar-actions { display: flex; gap: 8px; }
+
+  .btn { padding: 8px 14px; font-size: 13px; font-weight: 500; border-radius: var(--radius); border: 1px solid var(--border); background: var(--white); color: var(--text); cursor: pointer; }
+  .btn:hover { background: var(--bg); }
+  .btn-primary { background: var(--text); color: var(--white); border-color: var(--text); }
+  .btn-primary:hover { opacity: 0.85; background: var(--text); }
+  .btn-sm { padding: 5px 10px; font-size: 12px; }
+
+  .main { max-width: 1000px; margin: 0 auto; padding: 1.5rem 1rem; }
+
+  .summary { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 1.5rem; }
+  .sum-card { background: var(--white); border: 1px solid var(--border); border-radius: var(--radius); padding: 1rem 1.25rem; }
+  .sum-num { font-size: 28px; font-weight: 600; }
+  .sum-lbl { font-size: 12px; color: var(--sub); margin-top: 2px; }
+
+  .search-bar { display: flex; gap: 8px; margin-bottom: 1rem; }
+  .search-bar input { flex: 1; padding: 9px 12px; font-size: 13px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--white); color: var(--text); }
+  .search-bar input:focus { outline: none; border-color: #aaa; }
+  .filter-btns { display: flex; gap: 4px; }
+  .filter-btn { padding: 8px 12px; font-size: 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--white); cursor: pointer; color: var(--sub); }
+  .filter-btn.active { background: var(--text); color: var(--white); border-color: var(--text); }
+
+  table { width: 100%; border-collapse: collapse; background: var(--white); border-radius: var(--radius); overflow: hidden; border: 1px solid var(--border); }
+  thead { background: #faf9f7; }
+  th { padding: 10px 14px; text-align: left; font-size: 11px; font-weight: 600; letter-spacing: 0.5px; text-transform: uppercase; color: var(--sub); border-bottom: 1px solid var(--border); }
+  td { padding: 12px 14px; font-size: 13px; border-bottom: 1px solid #f0ede8; vertical-align: middle; }
+  tr:last-child td { border-bottom: none; }
+  tr:hover td { background: #faf9f6; }
+
+  .badge { display: inline-block; padding: 3px 9px; border-radius: 20px; font-size: 11px; font-weight: 500; }
+  .badge-ok { background: var(--ok-bg); color: var(--ok); }
+  .badge-warn { background: var(--warn-bg); color: var(--warn); }
+  .badge-exp { background: var(--exp-bg); color: var(--exp); }
+
+  .modal-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.35); z-index: 100; align-items: center; justify-content: center; }
+  .modal-overlay.open { display: flex; }
+  .modal { background: var(--white); border-radius: 14px; border: 1px solid var(--border); padding: 1.5rem; width: 360px; max-width: calc(100vw - 2rem); }
+  .modal-title { font-size: 16px; font-weight: 600; margin-bottom: 1rem; }
+  .form-row { margin-bottom: 12px; }
+  .form-label { font-size: 12px; color: var(--sub); margin-bottom: 4px; display: block; }
+  .form-input { width: 100%; padding: 9px 10px; font-size: 13px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--white); color: var(--text); }
+  .form-input:focus { outline: none; border-color: #aaa; }
+  .modal-footer { display: flex; gap: 8px; margin-top: 1.25rem; justify-content: flex-end; }
+
+  .qr-modal { width: 280px; text-align: center; }
+  .qr-modal .qr-wrap { display: flex; justify-content: center; margin: 1rem 0; }
+  .qr-modal .qr-sn { font-size: 13px; color: var(--sub); margin-bottom: 4px; }
+  .qr-modal .qr-name { font-size: 15px; font-weight: 500; margin-bottom: 12px; }
+
+  .loading { text-align: center; padding: 3rem; color: var(--sub); }
+  .empty { text-align: center; padding: 2rem; color: var(--sub); font-size: 13px; }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="topbar-logo">Ergotech <span>/ Gestione Tarature</span></div>
+  <div class="topbar-actions">
+    <button class="btn" onclick="exportCSV()">Esporta CSV</button>
+    <button class="btn btn-primary" onclick="openAdd()">+ Aggiungi</button>
+  </div>
+</div>
+
+<div class="main">
+  <div class="summary">
+    <div class="sum-card">
+      <div class="sum-num" style="color:var(--ok)" id="cnt-ok">—</div>
+      <div class="sum-lbl">Valide</div>
+    </div>
+    <div class="sum-card">
+      <div class="sum-num" style="color:var(--warn)" id="cnt-warn">—</div>
+      <div class="sum-lbl">In scadenza (60 gg)</div>
+    </div>
+    <div class="sum-card">
+      <div class="sum-num" style="color:var(--exp)" id="cnt-exp">—</div>
+      <div class="sum-lbl">Scadute</div>
+    </div>
+  </div>
+
+  <div class="search-bar">
+    <input type="text" id="search" placeholder="Cerca per matricola, nome, tipo…" oninput="applyFilter()">
+    <div class="filter-btns">
+      <button class="filter-btn active" data-f="all" onclick="setFilter('all', this)">Tutti</button>
+      <button class="filter-btn" data-f="valida" onclick="setFilter('valida', this)">Validi</button>
+      <button class="filter-btn" data-f="in_scadenza" onclick="setFilter('in_scadenza', this)">In scadenza</button>
+      <button class="filter-btn" data-f="scaduta" onclick="setFilter('scaduta', this)">Scaduti</button>
+    </div>
+  </div>
+
+  <div id="table-wrap"><div class="loading">Caricamento…</div></div>
+</div>
+
+<!-- Modal modifica -->
+<div class="modal-overlay" id="modal-edit">
+  <div class="modal">
+    <div class="modal-title" id="modal-edit-title">Modifica strumento</div>
+    <input type="hidden" id="edit-matricola">
+    <div class="form-row"><label class="form-label">Nome strumento</label><input class="form-input" id="edit-nome"></div>
+    <div class="form-row"><label class="form-label">Tipo</label><input class="form-input" id="edit-tipo"></div>
+    <div class="form-row"><label class="form-label">Data scadenza taratura</label><input class="form-input" type="date" id="edit-scadenza"></div>
+    <div class="form-row"><label class="form-label">Tarato da</label><input class="form-input" id="edit-lab"></div>
+    <div class="form-row"><label class="form-label">Note</label><input class="form-input" id="edit-note" placeholder="Opzionale"></div>
+    <div class="modal-footer">
+      <button class="btn" onclick="closeModal('modal-edit')">Annulla</button>
+      <button class="btn btn-primary" onclick="saveEdit()">Salva</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal aggiungi -->
+<div class="modal-overlay" id="modal-add">
+  <div class="modal">
+    <div class="modal-title">Aggiungi strumento</div>
+    <div class="form-row"><label class="form-label">Matricola</label><input class="form-input" id="add-matricola" placeholder="Es. SN-0042"></div>
+    <div class="form-row"><label class="form-label">Nome strumento</label><input class="form-input" id="add-nome" placeholder="Es. Calibratore di pressione"></div>
+    <div class="form-row"><label class="form-label">Tipo</label><input class="form-input" id="add-tipo" placeholder="Es. Misuratore pressione"></div>
+    <div class="form-row"><label class="form-label">Data scadenza taratura</label><input class="form-input" type="date" id="add-scadenza"></div>
+    <div class="form-row"><label class="form-label">Tarato da</label><input class="form-input" id="add-lab" placeholder="Es. Lab. Metrologico"></div>
+    <div class="modal-footer">
+      <button class="btn" onclick="closeModal('modal-add')">Annulla</button>
+      <button class="btn btn-primary" onclick="saveAdd()">Aggiungi</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal QR -->
+<div class="modal-overlay" id="modal-qr">
+  <div class="modal qr-modal">
+    <div class="modal-title">QR code strumento</div>
+    <div class="qr-sn" id="qr-sn"></div>
+    <div class="qr-name" id="qr-name"></div>
+    <div class="qr-wrap"><div id="qr-canvas"></div></div>
+    <div style="font-size:11px; color:var(--sub); word-break:break-all;" id="qr-url"></div>
+    <div class="modal-footer">
+      <button class="btn" onclick="closeModal('modal-qr')">Chiudi</button>
+      <button class="btn btn-primary" onclick="window.print()">Stampa</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ─── CONFIGURAZIONE ───────────────────────────────────────────
+const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbyW5kcpShyUcme6Luvul3gWqlQJMs-fUTjMz8plrGwbZq1WoHY_AkHwvh3jT_eBtFEs/exec";
+const BASE_URL = "https://dainty-crepe-ed1e18.netlify.app/strumento/";
+// ─────────────────────────────────────────────────────────────
+
+let allData = [];
+let activeFilter = "all";
+
+function getStatus(scadenza) {
+  const today = new Date(); today.setHours(0,0,0,0);
+  const exp = new Date(scadenza);
+  const diff = Math.round((exp - today) / (1000*60*60*24));
+  if (diff < 0) return "scaduta";
+  if (diff <= 60) return "in_scadenza";
+  return "valida";
+}
+
+function getDiff(scadenza) {
+  const today = new Date(); today.setHours(0,0,0,0);
+  return Math.round((new Date(scadenza) - today) / (1000*60*60*24));
+}
+
+function fmtDate(d) {
+  if (!d) return "—";
+  return new Date(d).toLocaleDateString("it-IT", {day:"2-digit", month:"2-digit", year:"numeric"});
+}
+
+function badgeHtml(s) {
+  const map = { valida: ["badge-ok","Valida"], in_scadenza: ["badge-warn","In scadenza"], scaduta: ["badge-exp","Scaduta"] };
+  return `<span class="badge ${map[s][0]}">${map[s][1]}</span>`;
+}
+
+function renderTable(data) {
+  if (data.length === 0) {
+    document.getElementById("table-wrap").innerHTML = `<div class="empty">Nessuno strumento trovato.</div>`;
+    return;
+  }
+  document.getElementById("table-wrap").innerHTML = `
+    <table>
+      <thead>
+        <tr>
+          <th>Matricola</th>
+          <th>Nome</th>
+          <th>Tipo</th>
+          <th>Scadenza</th>
+          <th>Tarato da</th>
+          <th>Stato</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        ${data.map(ins => {
+          const s = getStatus(ins.scadenza);
+          const diff = getDiff(ins.scadenza);
+          const diffStr = diff < 0 ? `scaduta da ${Math.abs(diff)}gg` : `tra ${diff}gg`;
+          return `<tr>
+            <td style="font-weight:500; font-family:monospace;">${ins.matricola}</td>
+            <td>${ins.nome}</td>
+            <td style="color:var(--sub)">${ins.tipo || "—"}</td>
+            <td>${fmtDate(ins.scadenza)} <span style="font-size:11px;color:var(--sub)">(${diffStr})</span></td>
+            <td style="color:var(--sub)">${ins.tarato_da || "—"}</td>
+            <td>${badgeHtml(s)}</td>
+            <td>
+              <div style="display:flex;gap:4px;">
+                <button class="btn btn-sm" onclick="openEdit('${ins.matricola}')">Modifica</button>
+                <button class="btn btn-sm" onclick="openQR('${ins.matricola}')">QR</button>
+              </div>
+            </td>
+          </tr>`;
+        }).join("")}
+      </tbody>
+    </table>`;
+}
+
+function updateSummary() {
+  let ok=0, warn=0, exp=0;
+  allData.forEach(i => {
+    const s = getStatus(i.scadenza);
+    if (s === "valida") ok++;
+    else if (s === "in_scadenza") warn++;
+    else exp++;
+  });
+  document.getElementById("cnt-ok").textContent = ok;
+  document.getElementById("cnt-warn").textContent = warn;
+  document.getElementById("cnt-exp").textContent = exp;
+}
+
+function applyFilter() {
+  const q = document.getElementById("search").value.toLowerCase();
+  let filtered = allData;
+  if (activeFilter !== "all") filtered = filtered.filter(i => getStatus(i.scadenza) === activeFilter);
+  if (q) filtered = filtered.filter(i =>
+    i.matricola.toLowerCase().includes(q) ||
+    i.nome.toLowerCase().includes(q) ||
+    (i.tipo||"").toLowerCase().includes(q)
+  );
+  renderTable(filtered);
+}
+
+function setFilter(f, el) {
+  activeFilter = f;
+  document.querySelectorAll(".filter-btn").forEach(b => b.classList.remove("active"));
+  el.classList.add("active");
+  applyFilter();
+}
+
+async function loadData() {
+  try {
+    const res = await fetch(APPS_SCRIPT_URL);
+    const json = await res.json();
+    if (!json.ok) throw new Error(json.error);
+    allData = json.data;
+    updateSummary();
+    applyFilter();
+  } catch(e) {
+    document.getElementById("table-wrap").innerHTML = `<div class="empty" style="color:var(--exp)">Errore caricamento dati: ${e.message}<br><br>Verifica l'URL dello script e riprova.</div>`;
+  }
+}
+
+function openEdit(matricola) {
+  const ins = allData.find(i => i.matricola === matricola);
+  if (!ins) return;
+  document.getElementById("modal-edit-title").textContent = `Modifica — ${ins.matricola}`;
+  document.getElementById("edit-matricola").value = ins.matricola;
+  document.getElementById("edit-nome").value = ins.nome;
+  document.getElementById("edit-tipo").value = ins.tipo || "";
+  document.getElementById("edit-scadenza").value = ins.scadenza;
+  document.getElementById("edit-lab").value = ins.tarato_da || "";
+  document.getElementById("edit-note").value = ins.note || "";
+  document.getElementById("modal-edit").classList.add("open");
+}
+
+async function saveEdit() {
+  const body = {
+    action: "update",
+    matricola: document.getElementById("edit-matricola").value,
+    scadenza: document.getElementById("edit-scadenza").value,
+    tarato_da: document.getElementById("edit-lab").value,
+    note: document.getElementById("edit-note").value,
+  };
+  try {
+    await fetch(APPS_SCRIPT_URL, { method: "POST", body: JSON.stringify(body) });
+    closeModal("modal-edit");
+    loadData();
+  } catch(e) { alert("Errore salvataggio: " + e.message); }
+}
+
+function openAdd() {
+  document.getElementById("modal-add").classList.add("open");
+}
+
+async function saveAdd() {
+  const body = {
+    action: "add",
+    matricola: document.getElementById("add-matricola").value,
+    nome: document.getElementById("add-nome").value,
+    tipo: document.getElementById("add-tipo").value,
+    scadenza: document.getElementById("add-scadenza").value,
+    tarato_da: document.getElementById("add-lab").value,
+  };
+  if (!body.matricola || !body.nome || !body.scadenza) { alert("Compila almeno matricola, nome e scadenza."); return; }
+  try {
+    await fetch(APPS_SCRIPT_URL, { method: "POST", body: JSON.stringify(body) });
+    closeModal("modal-add");
+    loadData();
+  } catch(e) { alert("Errore salvataggio: " + e.message); }
+}
+
+function openQR(matricola) {
+  const ins = allData.find(i => i.matricola === matricola);
+  document.getElementById("qr-sn").textContent = matricola;
+  document.getElementById("qr-name").textContent = ins ? ins.nome : "";
+  const url = BASE_URL + encodeURIComponent(matricola);
+  document.getElementById("qr-url").textContent = url;
+  document.getElementById("qr-canvas").innerHTML = "";
+  new QRCode(document.getElementById("qr-canvas"), { text: url, width: 160, height: 160 });
+  document.getElementById("modal-qr").classList.add("open");
+}
+
+function closeModal(id) { document.getElementById(id).classList.remove("open"); }
+
+document.querySelectorAll(".modal-overlay").forEach(m => {
+  m.addEventListener("click", e => { if (e.target === m) m.classList.remove("open"); });
+});
+
+function exportCSV() {
+  const header = ["Matricola","Nome","Tipo","Scadenza","Tarato da","Stato","Note"];
+  const rows = allData.map(i => [
+    i.matricola, i.nome, i.tipo, i.scadenza, i.tarato_da, getStatus(i.scadenza), i.note || ""
+  ]);
+  const csv = [header, ...rows].map(r => r.map(v => `"${v}"`).join(",")).join("\n");
+  const a = document.createElement("a");
+  a.href = "data:text/csv;charset=utf-8," + encodeURIComponent(csv);
+  a.download = "tarature_" + new Date().toISOString().slice(0,10) + ".csv";
+  a.click();
+}
+
+loadData();
+</script>
+</body>
+</html>
